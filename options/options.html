@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configurações</title>
+    <link rel="stylesheet" href="options.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Configurações</h1>
+        <div class="section">
+            <h2>Conexão com o Notion</h2>
+            <p>Para conectar sua conta, gere um "Internal Integration Token" na página <a href="https://www.notion.so/my-integrations" target="_blank">My Integrations</a> do Notion e cole-o abaixo.</p>
+            <p>Não se esqueça de compartilhar as páginas que você deseja acessar com a sua integração.</p>
+            <div class="form-group">
+                <input type="text" id="notion-token-input" placeholder="cole seu token aqui...">
+                <button id="save-token-button">Salvar</button>
+            </div>
+            <div id="status-message"></div>
+        </div>
+    </div>
+    <script src="options.js"></script>
+</body>
+</html>
