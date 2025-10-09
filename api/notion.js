@@ -14,7 +14,7 @@ async function notionApiRequest(endpoint, options = {}) {
     const token = await getNotionToken();
     if (!token) {
         console.log('Token do Notion não encontrado.');
-        return null;
+        return { error: 'Token não configurado. Por favor, configure-o na página de opções.' };
     }
 
     const headers = {
@@ -30,13 +30,14 @@ async function notionApiRequest(endpoint, options = {}) {
         });
 
         if (!response.ok) {
-            console.error(`Erro na API do Notion (${response.status}):`, await response.json());
-            return null;
+            const errorData = await response.json();
+            console.error(`Erro na API do Notion (${response.status}):`, errorData);
+            return { error: errorData.message || `Erro ${response.status}` };
         }
         return response.json();
     } catch (error) {
         console.error('Erro ao fazer requisição para a API do Notion:', error);
-        return null;
+        return { error: error.message };
     }
 }
 
@@ -55,112 +56,79 @@ function mapNotionResult(page) {
 // --- Funções da API ---
 
 export async function searchNotionPages(query = '') {
-    const body = { query };
     const data = await notionApiRequest('/search', {
         method: 'POST',
-        body: JSON.stringify(body)
+        body: JSON.stringify({ query })
     });
-
-    return data ? data.results.map(mapNotionResult).filter(Boolean) : [];
+    if (data.error) return data;
+    data.results = data.results.map(mapNotionResult).filter(Boolean);
+    return data;
 }
 
 export async function getRecentPages() {
-    const body = {
-        sort: {
-            direction: 'descending',
-            timestamp: 'last_edited_time'
-        }
-    };
     const data = await notionApiRequest('/search', {
         method: 'POST',
-        body: JSON.stringify(body)
+        body: JSON.stringify({ sort: { direction: 'descending', timestamp: 'last_edited_time' } })
     });
-
-    return data ? data.results.map(mapNotionResult).filter(Boolean) : [];
+    if (data.error) return data;
+    data.results = data.results.map(mapNotionResult).filter(Boolean);
+    return data;
 }
 
 export async function getFavoritePages() {
     const { favorites_page_id } = await new Promise(resolve =>
         chrome.storage.sync.get('favorites_page_id', resolve)
     );
-
-    if (!favorites_page_id) {
-        console.log('ID da página de favoritos não configurado.');
-        return [];
-    }
+    if (!favorites_page_id) return { results: [] };
 
     const data = await notionApiRequest(`/blocks/${favorites_page_id}/children`);
-    if (!data || !data.results) return [];
+    if (data.error) return data;
 
-    const pageLinks = [];
-    for (const block of data.results) {
+    const pagePromises = data.results.map(async (block) => {
         let linked_page_id = null;
-        if (block.type === 'child_page') {
-            // Se o bloco é uma sub-página, o ID da página é o próprio ID do bloco
-            linked_page_id = block.id;
-        } else if (block.type === 'link_to_page' && block.link_to_page.type === 'page_id') {
-            // Se o bloco é um link para outra página
-            linked_page_id = block.link_to_page.page_id;
-        }
+        if (block.type === 'child_page') linked_page_id = block.id;
+        else if (block.type === 'link_to_page' && block.link_to_page.type === 'page_id') linked_page_id = block.link_to_page.page_id;
 
         if (linked_page_id) {
             const pageDetails = await notionApiRequest(`/pages/${linked_page_id}`);
-            if (pageDetails) {
-                pageLinks.push(mapNotionResult(pageDetails));
-            }
+            return pageDetails && !pageDetails.error ? mapNotionResult(pageDetails) : null;
         }
-    }
+        return null;
+    });
 
-    return pageLinks.filter(Boolean);
+    const favoritePages = (await Promise.all(pagePromises)).filter(Boolean);
+    return { results: favoritePages };
 }
 
 export async function createNotionPage(parentId, title) {
-    if (!parentId || !title) {
-        console.error('É necessário um ID pai e um título para criar a página.');
-        return null;
+    if (!parentId || !title) return { error: 'ID pai e título são necessários.' };
+
+    const parentInfo = await notionApiRequest(`/pages/${parentId}`);
+    if (parentInfo && parentInfo.parent && parentInfo.parent.type === 'database_id') {
+         // Se o pai for uma página que pertence a um DB, o novo pai é o DB
+        parentId = parentInfo.parent.database_id;
     }
 
-    // Tenta criar como sub-página de uma página
-    const pageBody = {
-        parent: { page_id: parentId },
-        properties: {
-            title: [{ text: { content: title } }]
-        }
-    };
-    let data = await notionApiRequest('/pages', {
-        method: 'POST',
-        body: JSON.stringify(pageBody)
-    });
+    const dbInfo = await notionApiRequest(`/databases/${parentId}`);
+    if (dbInfo && !dbInfo.error) {
+        const titleKey = Object.keys(dbInfo.properties).find(key => dbInfo.properties[key].type === 'title');
+        if (!titleKey) return { error: 'Não foi possível encontrar a propriedade "title" no banco de dados.' };
 
-    // Se a primeira tentativa falhar, tenta criar como uma página dentro de um banco de dados
-    if (!data) {
-        console.log("Falha ao criar como sub-página, tentando como entrada de banco de dados...");
-        const dbBody = {
+        const body = {
             parent: { database_id: parentId },
-            properties: {
-                // A API do Notion requer que a propriedade do título corresponda ao nome da coluna no banco de dados.
-                // 'title' ou 'Name' são os nomes mais comuns para a propriedade principal.
-                'Name': { title: [{ text: { content: title } }] },
-            }
+            properties: { [titleKey]: { title: [{ text: { content: title } }] } }
         };
-
-        // Tenta com 'Name' primeiro
-        let dbData = await notionApiRequest('/pages', {
-            method: 'POST',
-            body: JSON.stringify(dbBody)
-        });
-
-        // Se falhar com 'Name', tenta com 'title'
-        if (!dbData) {
-            console.log("Falha com a propriedade 'Name', tentando com 'title'...");
-            dbBody.properties = { 'title': { title: [{ text: { content: title } }] } };
-            dbData = await notionApiRequest('/pages', {
-                method: 'POST',
-                body: JSON.stringify(dbBody)
-            });
-        }
-        data = dbData;
+        return notionApiRequest('/pages', { method: 'POST', body: JSON.stringify(body) });
     }
 
-    return data ? mapNotionResult(data) : null;
+    const pageInfo = await notionApiRequest(`/pages/${parentId}`);
+    if (pageInfo && !pageInfo.error) {
+        const body = {
+            parent: { page_id: parentId },
+            properties: { title: [{ text: { content: title } }] }
+        };
+        return notionApiRequest('/pages', { method: 'POST', body: JSON.stringify(body) });
+    }
+
+    return { error: "O ID pai fornecido não é uma página nem um banco de dados válido." };
 }
