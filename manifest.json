@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Quick Notion & Bookmarks",
+  "name": "Izy Notion Assistant",
   "version": "0.1.0",
-  "description": "Acessa rapidamente seus favoritos do Chrome e páginas do Notion.",
+  "description": "Acessa rapidamente as páginas do Notion e faz buscar, além de criar páginas e bancos de dados.",
   "icons": {
     "16": "assets/icon16.png",
     "48": "assets/icon48.png",
