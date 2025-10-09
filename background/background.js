@@ -4,33 +4,41 @@ const CACHE_KEY = 'notion_pages_cache';
 const REFRESH_ALARM_NAME = 'refresh_notion_cache';
 
 async function updateCache() {
-    console.log('Refreshing Notion cache...');
-    const pages = await searchNotionPages();
-    chrome.storage.local.set({ [CACHE_KEY]: pages }, () => {
-        console.log(`Cache updated with ${pages.length} pages.`);
-    });
+    console.log('Atualizando o cache do Notion...');
+    const response = await searchNotionPages(); // Busca todas as páginas
+
+    if (response && !response.error && Array.isArray(response.results)) {
+        // Salva apenas o array de resultados no cache
+        chrome.storage.local.set({ [CACHE_KEY]: response.results }, () => {
+            console.log(`Cache atualizado com ${response.results.length} páginas.`);
+        });
+    } else {
+        console.error('Falha ao atualizar o cache do Notion:', response.error || 'Resposta inválida');
+        // Limpa o cache em caso de erro para evitar dados inconsistentes
+        chrome.storage.local.remove(CACHE_KEY);
+    }
 }
 
-// Fetch data when the extension is first installed or updated
+// Busca os dados quando a extensão é instalada ou atualizada
 chrome.runtime.onInstalled.addListener(() => {
     updateCache();
-    // Create an alarm to refresh the cache periodically
+    // Cria um alarme para atualizar o cache periodicamente
     chrome.alarms.create(REFRESH_ALARM_NAME, {
         periodInMinutes: 30
     });
 });
 
-// Listener for the alarm
+// Listener para o alarme
 chrome.alarms.onAlarm.addListener(alarm => {
     if (alarm.name === REFRESH_ALARM_NAME) {
         updateCache();
     }
 });
 
-// Listen for changes in the sync storage (e.g., token update)
+// Listener para mudanças no storage (ex: token atualizado)
 chrome.storage.onChanged.addListener((changes, namespace) => {
     if (namespace === 'sync' && changes.notion_token) {
-        console.log('Notion token changed. Refreshing cache.');
+        console.log('Token do Notion alterado. Atualizando o cache.');
         updateCache();
     }
 });
