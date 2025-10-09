@@ -9,16 +9,45 @@
 <body>
     <div class="container">
         <h1>Configurações</h1>
+
+        <!-- Seção de Conexão com o Notion -->
         <div class="section">
             <h2>Conexão com o Notion</h2>
-            <p>Para conectar sua conta, gere um "Internal Integration Token" na página <a href="https://www.notion.so/my-integrations" target="_blank">My Integrations</a> do Notion e cole-o abaixo.</p>
-            <p>Não se esqueça de compartilhar as páginas que você deseja acessar com a sua integração.</p>
+            <p>
+                Para conectar sua conta, gere um "Internal Integration Token" na página
+                <a href="https://www.notion.so/my-integrations" target="_blank">My Integrations</a> do Notion.
+                Não se esqueça de compartilhar as páginas que você deseja acessar com a sua integração.
+            </p>
             <div class="form-group">
-                <input type="text" id="notion-token-input" placeholder="cole seu token aqui...">
-                <button id="save-token-button">Salvar</button>
+                <label for="notion-token-input">Token de Integração do Notion</label>
+                <input type="password" id="notion-token-input" placeholder="Cole seu token aqui...">
             </div>
-            <div id="status-message"></div>
         </div>
+
+        <!-- Seção de Favoritos -->
+        <div class="section">
+            <h2>Página de Favoritos (Configuração Opcional)</h2>
+            <p>
+                Como a API do Notion não permite acessar seus favoritos diretamente, esta extensão usa uma solução alternativa: você pode designar uma página no Notion para atuar como sua lista de favoritos.
+            </p>
+            <h4>Como configurar:</h4>
+            <ol>
+                <li><strong>Crie uma nova página no Notion.</strong> Dê a ela um nome como "Favoritos da Extensão".</li>
+                <li>Dentro desta página, <strong>adicione links para as suas páginas favoritas</strong>. Cada link deve ser uma subpágina (bloco do tipo "Página").</li>
+                <li><strong>Copie o ID da sua página "Favoritos da Extensão".</strong> Você pode encontrá-lo na URL da página.
+                    <br>
+                    Exemplo: <code>https://www.notion.so/Favoritos-da-Extensao-<strong>a1b2c3d4e5f67890...</strong></code>
+                </li>
+                <li>Cole o ID abaixo.</li>
+            </ol>
+            <div class="form-group">
+                <label for="favorites-page-id-input">ID da Página de Favoritos</label>
+                <input type="text" id="favorites-page-id-input" placeholder="Cole o ID da sua página de favoritos aqui...">
+            </div>
+        </div>
+
+        <button id="save-button">Salvar Configurações</button>
+        <div id="status-message"></div>
     </div>
     <script src="options.js"></script>
 </body>

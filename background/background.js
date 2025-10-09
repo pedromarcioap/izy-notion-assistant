@@ -1,4 +1,4 @@
-import { searchNotionPages } from './api/notion.js';
+import { searchNotionPages } from '/api/notion.js';
 
 const CACHE_KEY = 'notion_pages_cache';
 const REFRESH_ALARM_NAME = 'refresh_notion_cache';

@@ -1,78 +1,145 @@
+import { getRecentPages, getFavoritePages, searchNotionPages, createNotionPage } from '/api/notion.js';
+
 document.addEventListener('DOMContentLoaded', () => {
+    // Elementos da UI
+    const tabs = document.querySelectorAll('.tab-link');
+    const tabContents = document.querySelectorAll('.tab-content');
+    const recentList = document.getElementById('recent-list');
+    const favoritesList = document.getElementById('favorites-list');
     const searchInput = document.getElementById('search-input');
-    const resultsList = document.getElementById('results-list');
+    const searchResultsList = document.getElementById('search-results-list');
 
-    let allItems = [];
+    // Elementos de Adicionar Página
+    const addPageBtn = document.getElementById('add-page-btn');
+    const addPageSection = document.getElementById('add-page-section');
+    const createPageBtn = document.getElementById('create-page-btn');
+    const cancelAddPageBtn = document.getElementById('cancel-add-page-btn');
+    const newPageTitleInput = document.getElementById('new-page-title');
+    const parentPageInput = document.getElementById('parent-page-input');
+    const parentPagesDatalist = document.getElementById('parent-pages-list');
 
-    function flattenBookmarks(bookmarkTree) {
-        const bookmarks = [];
-        const stack = [...bookmarkTree];
-        while (stack.length > 0) {
-            const node = stack.pop();
-            if (node.url) {
-                bookmarks.push({
-                    title: node.title,
-                    url: node.url,
-                    type: 'bookmark'
-                });
-            }
-            if (node.children) {
-                stack.push(...node.children);
-            }
-        }
-        return bookmarks;
+    let allNotionPagesCache = []; // Cache para popular o datalist
+
+    // --- Função Auxiliar ---
+    function debounce(func, delay) {
+        let timeout;
+        return function(...args) {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => func.apply(this, args), delay);
+        };
     }
 
-    function renderResults(items) {
-        resultsList.innerHTML = '';
+    function renderList(listElement, items) {
+        listElement.innerHTML = ''; // Limpa a lista
+        if (!items || items.length === 0) {
+            listElement.innerHTML = '<li>Nenhum item encontrado.</li>';
+            return;
+        }
         const fragment = document.createDocumentFragment();
-        items.slice(0, 200).forEach(item => {
+        items.forEach(item => {
             const li = document.createElement('li');
             const a = document.createElement('a');
             a.href = item.url;
-            // Use textContent for security
-            a.textContent = `${item.type === 'notion' ? '📄' : '⭐️'} ${item.title || item.url}`;
-            a.target = '_blank'; // Open in new tab
+            a.textContent = `📄 ${item.title || 'Sem título'}`;
+            a.target = '_blank';
             li.appendChild(a);
             fragment.appendChild(li);
         });
-        resultsList.appendChild(fragment);
+        listElement.appendChild(fragment);
     }
 
-    function loadAllData() {
-        const bookmarkPromise = new Promise(resolve => {
-            chrome.bookmarks.getTree(bookmarkTree => {
-                resolve(flattenBookmarks(bookmarkTree));
-            });
-        });
+    // --- Lógica das Abas ---
+    tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+            tabs.forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
 
-        const notionPromise = new Promise(resolve => {
-            chrome.storage.local.get(['notion_pages_cache'], result => {
-                resolve(result.notion_pages_cache || []);
-            });
+            tabContents.forEach(content => content.classList.remove('active'));
+            document.getElementById(tab.dataset.tab).classList.add('active');
         });
+    });
 
-        Promise.all([bookmarkPromise, notionPromise]).then(([bookmarks, notionPages]) => {
-            allItems = [...bookmarks, ...notionPages];
-            // Sort by title
-            allItems.sort((a, b) => a.title.localeCompare(b.title));
-            renderResults(allItems);
+    // --- Carregamento de Dados Iniciais ---
+    async function initialize() {
+        // Carrega Recentes
+        renderList(recentList, await getRecentPages());
+
+        // Carrega Favoritos
+        renderList(favoritesList, await getFavoritePages());
+
+        // Carrega o cache para o datalist de páginas pai
+        chrome.storage.local.get(['notion_pages_cache'], (result) => {
+            allNotionPagesCache = result.notion_pages_cache || [];
+            const options = allNotionPagesCache.map(page =>
+                `<option value="${page.title}" data-id="${page.id}"></option>`
+            ).join('');
+            parentPagesDatalist.innerHTML = options;
         });
     }
 
-    loadAllData();
+    // --- Lógica de Busca ---
+    const handleSearch = debounce(async () => {
+        const query = searchInput.value.trim();
+        if (query.length > 2) {
+            const results = await searchNotionPages(query);
+            renderList(searchResultsList, results);
+        } else {
+            searchResultsList.innerHTML = '';
+        }
+    }, 300);
 
-    searchInput.addEventListener('input', () => {
-        const searchTerm = searchInput.value.toLowerCase();
-        if (searchTerm.length === 0) {
-            renderResults(allItems);
+    searchInput.addEventListener('input', handleSearch);
+
+    // --- Lógica de Adicionar Página ---
+    addPageBtn.addEventListener('click', () => {
+        addPageSection.classList.remove('hidden');
+        addPageBtn.classList.add('hidden');
+    });
+
+    cancelAddPageBtn.addEventListener('click', () => {
+        addPageSection.classList.add('hidden');
+        addPageBtn.classList.remove('hidden');
+        newPageTitleInput.value = '';
+        parentPageInput.value = '';
+    });
+
+    createPageBtn.addEventListener('click', async () => {
+        const title = newPageTitleInput.value.trim();
+        const parentTitle = parentPageInput.value.trim();
+
+        if (!title || !parentTitle) {
+            alert('Por favor, preencha o título e selecione uma página pai.');
             return;
         }
 
-        const filteredItems = allItems.filter(item => 
-            item.title.toLowerCase().includes(searchTerm) || 
-            item.url.toLowerCase().includes(searchTerm)
+        // Encontra o ID da página pai a partir do datalist
+        const parentOption = Array.from(parentPagesDatalist.options).find(
+            opt => opt.value === parentTitle
         );
-        renderResults(filteredItems);
+        const parentId = parentOption ? parentOption.dataset.id : null;
+
+        if (!parentId) {
+            alert('Página pai inválida. Por favor, selecione uma da lista.');
+            return;
+        }
+
+        createPageBtn.textContent = 'Criando...';
+        createPageBtn.disabled = true;
+
+        const newPage = await createNotionPage(parentId, title);
+
+        if (newPage) {
+            alert('Página criada com sucesso!');
+            window.open(newPage.url, '_blank'); // Abre a nova página
+            cancelAddPageBtn.click(); // Reseta a UI
+        } else {
+            alert('Falha ao criar a página. Verifique as permissões da integração e o console para mais detalhes.');
+        }
+
+        createPageBtn.textContent = 'Criar';
+        createPageBtn.disabled = false;
     });
+
+    // Inicia a extensão
+    initialize();
 });

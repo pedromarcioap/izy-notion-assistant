@@ -26,6 +26,8 @@ h1 {
 h2 {
     font-size: 18px;
     margin-top: 30px;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 8px;
 }
 
 p {
@@ -43,36 +45,55 @@ a:hover {
     text-decoration: underline;
 }
 
-.form-group {
-    display: flex;
-    gap: 10px;
-    margin-top: 10px;
+.section {
+    margin-bottom: 30px;
 }
 
-#notion-token-input {
-    flex-grow: 1;
-    padding: 8px 12px;
+.form-group {
+    display: flex;
+    flex-direction: column;
+    margin-top: 15px;
+}
+
+.form-group label {
+    font-weight: 600;
+    margin-bottom: 5px;
+    font-size: 14px;
+}
+
+#notion-token-input, #favorites-page-id-input {
+    width: 100%;
+    padding: 10px 12px;
     font-size: 14px;
     border: 1px solid #ddd;
     border-radius: 6px;
+    box-sizing: border-box;
 }
 
-#save-token-button {
-    padding: 8px 20px;
-    font-size: 14px;
+#notion-token-input:focus, #favorites-page-id-input:focus {
+    outline: none;
+    border-color: #007AFF;
+}
+
+#save-button {
+    padding: 12px 25px;
+    font-size: 16px;
     border: none;
     border-radius: 6px;
     background-color: #007AFF;
     color: white;
     cursor: pointer;
+    width: 100%;
+    margin-top: 20px;
 }
 
-#save-token-button:hover {
+#save-button:hover {
     background-color: #0056b3;
 }
 
 #status-message {
-    margin-top: 10px;
+    margin-top: 15px;
     font-size: 14px;
     height: 20px;
+    text-align: center;
 }

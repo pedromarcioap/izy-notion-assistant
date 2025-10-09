@@ -8,8 +8,39 @@
 </head>
 <body>
     <div class="container">
-        <input type="text" id="search-input" placeholder="Buscar..." autocomplete="off">
-        <ul id="results-list"></ul>
+        <!-- Abas de Navegação -->
+        <div class="tabs">
+            <button class="tab-link active" data-tab="recent">Recentes</button>
+            <button class="tab-link" data-tab="favorites">Favoritos</button>
+            <button class="tab-link" data-tab="search">Busca</button>
+        </div>
+
+        <!-- Conteúdo das Abas -->
+        <div id="recent" class="tab-content active">
+            <ul id="recent-list" class="results-list"></ul>
+        </div>
+
+        <div id="favorites" class="tab-content">
+            <ul id="favorites-list" class="results-list"></ul>
+        </div>
+
+        <div id="search" class="tab-content">
+            <input type="text" id="search-input" placeholder="Buscar no Notion..." autocomplete="off">
+            <ul id="search-results-list" class="results-list"></ul>
+        </div>
+
+        <!-- Botão e Seção para Adicionar Página -->
+        <div class="footer">
+            <button id="add-page-btn">Adicionar Página</button>
+        </div>
+
+        <div id="add-page-section" class="hidden">
+            <input type="text" id="new-page-title" placeholder="Título da nova página...">
+            <input list="parent-pages-list" id="parent-page-input" placeholder="Buscar página ou DB pai...">
+            <datalist id="parent-pages-list"></datalist>
+            <button id="create-page-btn">Criar</button>
+            <button id="cancel-add-page-btn">Cancelar</button>
+        </div>
     </div>
     <script src="popup.js"></script>
 </body>
