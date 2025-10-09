@@ -1,7 +1,7 @@
-import { getRecentPages, getFavoritePages, searchNotionPages, createNotionPage } from '/api/notion.js';
+import { getRecentPages, getFavoritePages, searchNotionPages, createNotionPage, createNotionDatabase } from '/api/notion.js';
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Elementos da UI
+    // --- Elementos da UI ---
     const tabs = document.querySelectorAll('.tab-link');
     const tabContents = document.querySelectorAll('.tab-content');
     const recentList = document.getElementById('recent-list');
@@ -9,48 +9,37 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchInput = document.getElementById('search-input');
     const searchResultsList = document.getElementById('search-results-list');
 
-    // Elementos de Adicionar Página
-    const addPageBtn = document.getElementById('add-page-btn');
-    const addPageSection = document.getElementById('add-page-section');
-    const createPageBtn = document.getElementById('create-page-btn');
-    const cancelAddPageBtn = document.getElementById('cancel-add-page-btn');
-    const newPageTitleInput = document.getElementById('new-page-title');
-    const parentPageInput = document.getElementById('parent-page-input');
-    const parentPagesDatalist = document.getElementById('parent-pages-list');
+    // --- Elementos de Criação ---
+    const addNewBtn = document.getElementById('add-new-btn');
+    const addNewSection = document.getElementById('add-new-section');
+    const createItemBtn = document.getElementById('create-item-btn');
+    const cancelCreateBtn = document.getElementById('cancel-create-btn');
+    const newItemTitleInput = document.getElementById('new-item-title');
+    const parentItemInput = document.getElementById('parent-item-input');
+    const parentItemsDatalist = document.getElementById('parent-items-list');
+    const createInRootCheckbox = document.getElementById('create-in-root');
+    const parentSelectionGroup = document.getElementById('parent-selection-group');
 
     let allNotionPagesCache = [];
 
     // --- Funções Auxiliares ---
     function debounce(func, delay) {
         let timeout;
-        return function(...args) {
-            clearTimeout(timeout);
-            timeout = setTimeout(() => func.apply(this, args), delay);
-        };
+        return function(...args) { clearTimeout(timeout); timeout = setTimeout(() => func.apply(this, args), delay); };
     }
 
     function renderList(listElement, apiResponse) {
         listElement.innerHTML = '';
-        if (apiResponse.error) {
-            listElement.innerHTML = `<li>Erro: ${apiResponse.error}</li>`;
-            return;
-        }
+        if (apiResponse.error) { listElement.innerHTML = `<li>Erro: ${apiResponse.error}</li>`; return; }
         const items = apiResponse.results;
-        if (!items || items.length === 0) {
-            listElement.innerHTML = '<li>Nenhum item encontrado. Verifique se você compartilhou as páginas com a integração nas configurações do Notion.</li>';
-            return;
-        }
-
+        if (!items || items.length === 0) { listElement.innerHTML = '<li>Nenhum item encontrado. Verifique as permissões da integração.</li>'; return; }
         const fragment = document.createDocumentFragment();
         items.forEach(item => {
             if (!item) return;
             const li = document.createElement('li');
             const a = document.createElement('a');
-            a.href = item.url;
-            a.textContent = `📄 ${item.title || 'Sem título'}`;
-            a.target = '_blank';
-            li.appendChild(a);
-            fragment.appendChild(li);
+            a.href = item.url; a.textContent = `📄 ${item.title || 'Sem título'}`; a.target = '_blank';
+            li.appendChild(a); fragment.appendChild(li);
         });
         listElement.appendChild(fragment);
     }
@@ -69,73 +58,79 @@ document.addEventListener('DOMContentLoaded', () => {
     async function initialize() {
         renderList(recentList, await getRecentPages());
         renderList(favoritesList, await getFavoritePages());
-
         chrome.storage.local.get(['notion_pages_cache'], (result) => {
             allNotionPagesCache = result.notion_pages_cache || [];
-            const options = allNotionPagesCache
-                .map(page => `<option value="${page.title}" data-id="${page.id}"></option>`)
-                .join('');
-            parentPagesDatalist.innerHTML = options;
+            parentItemsDatalist.innerHTML = allNotionPagesCache.map(page => `<option value="${page.title}" data-id="${page.id}"></option>`).join('');
         });
     }
 
     // --- Lógica de Busca ---
     const handleSearch = debounce(async () => {
         const query = searchInput.value.trim();
-        if (query.length > 1) {
-            renderList(searchResultsList, await searchNotionPages(query));
-        } else {
-            searchResultsList.innerHTML = '';
-        }
+        if (query.length > 1) { renderList(searchResultsList, await searchNotionPages(query)); } else { searchResultsList.innerHTML = ''; }
     }, 300);
-
     searchInput.addEventListener('input', handleSearch);
 
-    // --- Lógica de Adicionar Página ---
-    addPageBtn.addEventListener('click', () => {
-        addPageSection.classList.remove('hidden');
-        addPageBtn.classList.add('hidden');
+    // --- Lógica de Adicionar Novo Conteúdo ---
+    addNewBtn.addEventListener('click', () => {
+        addNewSection.classList.remove('hidden');
+        addNewBtn.classList.add('hidden');
     });
 
-    cancelAddPageBtn.addEventListener('click', () => {
-        addPageSection.classList.add('hidden');
-        addPageBtn.classList.remove('hidden');
-        newPageTitleInput.value = '';
-        parentPageInput.value = '';
+    cancelCreateBtn.addEventListener('click', () => {
+        addNewSection.classList.add('hidden');
+        addNewBtn.classList.remove('hidden');
+        newItemTitleInput.value = '';
+        parentItemInput.value = '';
+        createInRootCheckbox.checked = false;
+        parentSelectionGroup.classList.remove('hidden');
     });
 
-    createPageBtn.addEventListener('click', async () => {
-        const title = newPageTitleInput.value.trim();
-        const parentTitle = parentPageInput.value.trim();
+    createInRootCheckbox.addEventListener('change', (e) => {
+        if (e.target.checked) {
+            parentSelectionGroup.classList.add('hidden');
+            parentItemInput.value = '';
+        } else {
+            parentSelectionGroup.classList.remove('hidden');
+        }
+    });
 
-        if (!title || !parentTitle) {
-            alert('Por favor, preencha o título e selecione uma página pai.');
-            return;
+    createItemBtn.addEventListener('click', async () => {
+        const createType = document.querySelector('input[name="create-type"]:checked').value;
+        const title = newItemTitleInput.value.trim();
+        const inRoot = createInRootCheckbox.checked;
+        const parentTitle = parentItemInput.value.trim();
+
+        if (!title) { alert('Por favor, insira um título.'); return; }
+
+        let parentId = null;
+        if (!inRoot) {
+            if (!parentTitle) { alert('Por favor, selecione um item pai ou marque a opção para criar na raiz.'); return; }
+            const parentOption = Array.from(parentItemsDatalist.options).find(opt => opt.value === parentTitle);
+            parentId = parentOption ? parentOption.dataset.id : null;
+            if (!parentId) { alert('Item pai inválido. Por favor, selecione um da lista.'); return; }
         }
 
-        const parentOption = Array.from(parentPagesDatalist.options).find(opt => opt.value === parentTitle);
-        const parentId = parentOption ? parentOption.dataset.id : null;
+        createItemBtn.textContent = 'Criando...';
+        createItemBtn.disabled = true;
 
-        if (!parentId) {
-            alert('Página pai inválida. Por favor, selecione uma da lista.');
-            return;
+        let response;
+        if (createType === 'page') {
+            response = await createNotionPage(parentId, title, inRoot);
+        } else {
+            response = await createNotionDatabase(parentId, title, inRoot);
         }
-
-        createPageBtn.textContent = 'Criando...';
-        createPageBtn.disabled = true;
-
-        const response = await createNotionPage(parentId, title);
 
         if (response && !response.error) {
-            alert('Página criada com sucesso!');
+            alert('Item criado com sucesso!');
             window.open(response.url, '_blank');
-            cancelAddPageBtn.click();
+            cancelCreateBtn.click();
         } else {
-            alert(`Falha ao criar a página: ${response.error || 'Erro desconhecido.'}`);
+            alert(`Falha ao criar o item: ${response.error || 'Erro desconhecido.'}`);
         }
 
-        createPageBtn.textContent = 'Criar';
-        createPageBtn.disabled = false;
+        createItemBtn.textContent = 'Criar';
+        createItemBtn.disabled = false;
     });
 
     initialize();
