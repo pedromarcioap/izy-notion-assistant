@@ -34,7 +34,7 @@ function mapNotionResult(page) {
     if (!page || !page.properties) return null;
     const titleProperty = Object.values(page.properties).find(prop => prop.id === 'title' || prop.type === 'title');
     const title = titleProperty?.title[0]?.plain_text || 'Sem título';
-    return { id: page.id, title: title, url: page.url, type: 'notion' };
+    return { id: page.id, title: title, url: page.url, type: 'notion', object: page.object };
 }
 
 // --- Funções da API ---
@@ -76,32 +76,32 @@ export async function getFavoritePages() {
     return { results: favoritePages };
 }
 
-export async function createNotionPage(parentId, title, inRoot = false) {
-    if (!title) return { error: 'Título é necessário.' };
-    if (!inRoot && !parentId) return { error: 'ID pai é necessário se não for criar na raiz.' };
+export async function getDatabaseProperties(databaseId) {
+    const data = await notionApiRequest(`/databases/${databaseId}`);
+    if (data.error) return data;
+    return data.properties;
+}
 
-    let parent;
-    if (inRoot) {
-        parent = { workspace: true };
+export async function createNotionPage(parentId, properties) {
+    if (!properties) return { error: 'Propriedades são necessárias.' };
+    if (!parentId) return { error: 'ID pai é necessário.' };
+
+    let parent = { page_id: parentId }; // Assume parent is a page by default
+
+    const parentInfo = await notionApiRequest(`/databases/${parentId}`);
+    if (parentInfo && parentInfo.object === 'database') {
+        // The parentId provided IS a database
+        parent = { database_id: parentId };
     } else {
-        const parentInfo = await notionApiRequest(`/pages/${parentId}`);
-        if (parentInfo && parentInfo.parent && parentInfo.parent.type === 'database_id') {
-            parentId = parentInfo.parent.database_id;
-        }
-
-        const dbInfo = await notionApiRequest(`/databases/${parentId}`);
-        if (dbInfo && !dbInfo.error) {
-            const titleKey = Object.keys(dbInfo.properties).find(key => dbInfo.properties[key].type === 'title');
-            if (!titleKey) return { error: 'Propriedade "title" não encontrada no banco de dados.' };
-            parent = { database_id: parentId };
-            const body = { parent, properties: { [titleKey]: { title: [{ text: { content: title } }] } } };
-            return notionApiRequest('/pages', { method: 'POST', body: JSON.stringify(body) });
-        } else {
-            parent = { page_id: parentId };
+        // The parentId is likely a page, let's check if that page is in a database
+        const pageInfo = await notionApiRequest(`/pages/${parentId}`);
+        if (pageInfo && pageInfo.parent && pageInfo.parent.type === 'database_id') {
+            // The parent page is inside a database, so the new page should also be in that database.
+            parent = { database_id: pageInfo.parent.database_id };
         }
     }
 
-    const body = { parent, properties: { title: [{ text: { content: title } }] } };
+    const body = { parent, properties };
     return notionApiRequest('/pages', { method: 'POST', body: JSON.stringify(body) });
 }
 
